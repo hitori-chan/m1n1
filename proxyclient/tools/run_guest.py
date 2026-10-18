@@ -88,7 +88,7 @@ if args.append_initramfs:
     # reduced base heap size with known initramfs size
     heap_mb = 64 + 1 + (initramfs_size // (1024 * 1024))
 
-u = ProxyUtils(p, heap_size = heap_mb * 1024 * 1024,
+u = ProxyUtils(p, heap_size = int(__import__('os').environ.get('GUEST_HEAP_MB', heap_mb)) * 1024 * 1024,
                m1n1_heap = 128 * 1024 * 1024)
 
 # Setup counter redirect / AHCR_EL2 as expected by macOS for macho payloads
