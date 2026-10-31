@@ -124,9 +124,10 @@ static void load_fuses(float *out, u32 count, u64 base, u32 start, u32 width, fl
         base += (start / 32) * 4;
         start &= 31;
 
-        u32 low = read32(base);
-        u32 high = read32(base + 4);
-        u32 val = (((((u64)high) << 32) | low) >> start) & MASK(width);
+        u64 word = read32(base);
+        if (start + width > 32) // the next word only where the field reaches it
+            word |= ((u64)read32(base + 4)) << 32;
+        u32 val = (word >> start) & MASK(width);
 
         float fval = (float)val * scale + offset;
 
@@ -605,6 +606,48 @@ static void dt_set_gpu_g15(void *dt)
     if (!rows || !len || len % 12 || gpu < 0 ||
         fdt_setprop(dt, gpu, "apple,ptd-data-table", rows, len))
         printf("FDT: GPU: no apple,ptd-data-table\n");
+
+    /*
+     * The chip's leakage, from the fuses populateChipLeakageData reads:
+     * G15S one core value, G15G the core's and the SRAM's, G15C (27.2's
+     * AGXAcceleratorG15X::populateChipLeakageData) the core's and the
+     * SRAM's per cluster and the CS's and the AFR's per die, from the PMS
+     * leakage page at 0x2a02dc000. The counts are the DT's, one per
+     * cluster and one per die.
+     */
+    float core_leak[MAX_CLUSTERS] = {0}, sram_leak[MAX_CLUSTERS] = {0};
+    float cs_leak = 0, afr_leak = 0;
+    int nleak = 0;
+    switch (chip_id) {
+        case T6034:
+            load_fuses(core_leak, 4, 0x2a02dc124, 30, 14, 2, 2, false);
+            load_fuses(sram_leak, 4, 0x2a02dc13c, 1, 10, 1, 1, false);
+            load_fuses(&cs_leak, 1, 0x2a02dc134, 18, 13, 1, 1, false);
+            load_fuses(&afr_leak, 1, 0x2a02dc140, 19, 12, 1, 1, false);
+            nleak = 4;
+            break;
+        case T6030:
+            load_fuses(core_leak, 1, 0x3642c81a8, 15, 15, 2, 2, false);
+            nleak = 2;
+            break;
+        case T8122:
+            load_fuses(core_leak, 1, 0x2e42c8128, 29, 14, 2, 2, false);
+            load_fuses(sram_leak, 1, 0x2e42c812c, 11, 10, 1, 1, false);
+            nleak = 1;
+            break;
+    }
+    gpu = fdt_path_offset(dt, "gpu");
+    if (nleak &&
+        (gpu < 0 || fdt_set_float_array(dt, gpu, "apple,core-leak-coef", core_leak, nleak) ||
+         fdt_set_float_array(dt, gpu, "apple,sram-leak-coef", sram_leak, nleak)))
+        printf("FDT: GPU: leakage left as is\n");
+    if (cs_leak != 0 && (gpu < 0 || fdt_set_float_array(dt, gpu, "apple,cs-leak-coef", &cs_leak, 1) ||
+                         fdt_set_float_array(dt, gpu, "apple,afr-leak-coef", &afr_leak, 1)))
+        printf("FDT: GPU: CS and AFR leakage left as is\n");
+    else if (nleak)
+        printf("FDT: GPU: leakage: core %d %d %d %d, SRAM %d %d %d %d, CS %d, AFR %d\n", (int)core_leak[0],
+               (int)core_leak[1], (int)core_leak[2], (int)core_leak[3], (int)sram_leak[0], (int)sram_leak[1],
+               (int)sram_leak[2], (int)sram_leak[3], (int)cs_leak, (int)afr_leak);
 
     dt_set_gpu_g15_aux(dt, sgx, "cs-perf-states", "apple,cs-opp");
     dt_set_gpu_g15_aux(dt, sgx, "afr-perf-states", "apple,afr-opp");
