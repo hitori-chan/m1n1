@@ -2010,12 +2010,13 @@ static int dt_enable_iommus(const char *alias)
  * (genpd's sync_state, the pmgr's GENPD_FLAG_DEFER_OFF). A failure leaves the
  * boot going.
  */
-static const char ave_aliases[][8] = {"ave0", "ave1"};
+/* The coprocessors whose firmware iBoot preloads and whose driver restarts them from a copy of __DATA */
+static const char preloaded_aliases[][8] = {"ave0", "ave1", "ane0"};
 
-static int dt_set_ave(void)
+static int dt_set_preloaded_fw(void)
 {
-    for (size_t n = 0; n < ARRAY_SIZE(ave_aliases); n++) {
-        const char *alias = ave_aliases[n];
+    for (size_t n = 0; n < ARRAY_SIZE(preloaded_aliases); n++) {
+        const char *alias = preloaded_aliases[n];
         char adt_path[32], node_name[64];
         u32 preloaded = 0, len = 0;
 
@@ -3268,7 +3269,7 @@ int kboot_prepare_dt(void *fdt)
         return -1;
     if (dt_set_isp_fwdata())
         return -1;
-    if (dt_set_ave())
+    if (dt_set_preloaded_fw())
         return -1;
     if (dt_set_pmgr())
         return -1;
