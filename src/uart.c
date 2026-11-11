@@ -13,6 +13,7 @@
 #define UART_CLOCK 24000000
 
 static u64 uart_base = 0;
+static bool uart_off;
 
 int uart_init(void)
 {
@@ -39,9 +40,14 @@ int uart_init(void)
     return 0;
 }
 
+void uart_set_off(bool off)
+{
+    uart_off = off;
+}
+
 void uart_putbyte(u8 c)
 {
-    if (!uart_base)
+    if (!uart_base || uart_off)
         return;
 
     while (!(read32(uart_base + UTRSTAT) & UTRSTAT_TXBE))
