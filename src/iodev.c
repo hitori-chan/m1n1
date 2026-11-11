@@ -5,6 +5,7 @@
 #include "iodev.h"
 #include "memory.h"
 #include "string.h"
+#include "uart.h"
 
 #ifdef DEBUG_IODEV
 #define dprintf printf
@@ -151,6 +152,7 @@ void iodev_unlock(iodev_id_t id)
 int in_iodev = 0;
 
 static DECLARE_SPINLOCK(console_lock);
+static bool console_off;
 
 static void _iodev_console_write_helper(iodev_id_t iod, char prefix, const void *buf, size_t length)
 {
@@ -163,9 +165,26 @@ static void _iodev_console_write_helper(iodev_id_t iod, char prefix, const void 
     iodevs[iod]->ops->write(iodevs[iod]->opaque, buf, length);
 }
 
+/*
+ * Off while the next stage runs: an OS restarts a core it took offline
+ * through RVBAR, so the core passes through the reset path here on its way
+ * to the OS's holding pen, and the OS owns the consoles (and may have
+ * powered the UART off) by then.
+ */
+void iodev_console_set_off(bool off)
+{
+    console_off = off;
+    uart_set_off(off);
+}
+
 void iodev_console_write(const void *buf, size_t length)
 {
-    bool do_lock = mmu_active();
+    bool do_lock;
+
+    if (console_off)
+        return;
+
+    do_lock = mmu_active();
 
     if (!do_lock && !is_boot_cpu()) {
         _iodev_console_write_helper(IODEV_UART, '*', buf, length);
