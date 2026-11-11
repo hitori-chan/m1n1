@@ -637,7 +637,8 @@ static int dt_set_cpus(void)
         /* For the OS's CPU hotplug, where a core can come back through here */
         u64 impl_reg = smp_get_impl_reg(cpu);
         if (impl_reg && (fdt_setprop_u64(dt, node, "apple,impl-reg", impl_reg) ||
-                         fdt_setprop_u64(dt, node, "apple,cpu-start", smp_get_start_base(cpu))))
+                         fdt_setprop_u64(dt, node, "apple,cpu-start", smp_get_start_base(cpu)) ||
+                         fdt_setprop_u32(dt, node, "apple,cpu-start-bit", smp_get_start_bit(cpu))))
             bail_cleanup("FDT: couldn't set the CPU's restart properties\n");
 
     next_cpu:
