@@ -57,6 +57,7 @@ struct cpu_info {
     u8 die;
     u8 cluster;
     u8 core;
+    u8 start_bit;
     u64 impl_reg;
 };
 
@@ -190,7 +191,7 @@ static void smp_start_cpu(int index, const struct cpu_info *cpu)
 
     // Some kind of system level startup/status bit
     // Without this, IRQs don't work
-    write32(start_base + 0x4, 1 << (4 * cpu->cluster + cpu->core));
+    write32(start_base + 0x4, BIT(cpu->start_bit));
 
     // Actually start the core
     write32(start_base + 0x8 + 4 * cpu->cluster, 1 << cpu->core);
@@ -226,7 +227,7 @@ static void smp_stop_cpu(int index, const struct cpu_info *cpu, bool deep_sleep)
     u64 start_base = cpu_start_base + cpu->die * PMGR_DIE_OFFSET;
 
     // Request CPU stop
-    write32(start_base + 0x0, 1 << (4 * cpu->cluster + cpu->core));
+    write32(start_base + 0x0, BIT(cpu->start_bit));
 
     u64 dsleep = deep_sleep;
     // Put the CPU to sleep
@@ -267,10 +268,21 @@ int smp_init(void)
     u64 pmgr_reg;
     u64 cpu_start_off;
 
-    if (pmgr_adt_path_offset_trace(adt, pmgr_path) < 0) {
+    int pmgr_node = pmgr_adt_path_offset_trace(adt, pmgr_path);
+    if (pmgr_node < 0) {
         printf("Error getting %s node\n", pmgr_name);
         return -1;
     }
+
+    // A core's bit in the start block's first two words, as ApplePMGR numbers
+    // it: the pmgr node's "clusters" has a word a cluster, the core count in
+    // its low half and the cluster's first bit in its high half (0: the
+    // cluster's index times the largest count). Without it, 4 a cluster.
+    u32 clusters_len = 0, cluster_max = 4;
+    const u32 *clusters = adt_getprop(adt, pmgr_node, "clusters", &clusters_len);
+    clusters_len /= sizeof(u32);
+    for (u32 i = 0; clusters && i < clusters_len; i++)
+        cluster_max = max(cluster_max, clusters[i] & 0xffff);
     if (adt_get_reg(adt, pmgr_path, "reg", 0, &pmgr_reg, NULL) < 0) {
         printf("Error getting %s regs\n", pmgr_name);
         return -1;
@@ -419,6 +431,9 @@ int smp_init(void)
         cpu_info[i].cluster = FIELD_GET(CPU_REG_CLUSTER, reg);
         cpu_info[i].die = FIELD_GET(CPU_REG_DIE, reg);
         cpu_info[i].impl_reg = cpu_impl_reg[0];
+        cpu_info[i].start_bit = cpu_info[i].cluster * cluster_max + cpu_info[i].core;
+        if (clusters && cpu_info[i].cluster < clusters_len && clusters[cpu_info[i].cluster] >> 16)
+            cpu_info[i].start_bit = (clusters[cpu_info[i].cluster] >> 16) + cpu_info[i].core;
     }
 
     cpu_start_base = pmgr_reg + cpu_start_off;
@@ -560,7 +575,8 @@ uint64_t smp_get_mpidr(int cpu)
 /*
  * What an OS needs to take a secondary down and bring it back as
  * smp_stop_cpu() and smp_start_cpu() do: the core's implementation register
- * (its state at + 0x100) and its die's start registers. A core that comes
+ * (its state at + 0x100), its die's start registers and its bit in their
+ * first two words. A core that comes
  * back enters at RVBAR, so passes through smp_secondary_entry() to the
  * release address it was given. 0 where that has not run: only the M3 Max
  * has (t6034).
@@ -581,6 +597,11 @@ u64 smp_get_start_base(int cpu)
         return 0;
 
     return cpu_start_base + cpu_info[cpu].die * PMGR_DIE_OFFSET;
+}
+
+u32 smp_get_start_bit(int cpu)
+{
+    return cpu_info[cpu].start_bit;
 }
 
 u64 smp_get_release_addr(int cpu)
