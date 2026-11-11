@@ -210,8 +210,10 @@ void m1n1_main(void)
 
     printf("Vectoring to next stage...\n");
 
+    iodev_console_set_off(true);
     next_stage.entry(next_stage.args[0], next_stage.args[1], next_stage.args[2], next_stage.args[3],
                      next_stage.args[4]);
+    iodev_console_set_off(false);
 
     panic("Next stage returned!\n");
 }

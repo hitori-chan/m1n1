@@ -7,6 +7,7 @@
 
 int uart_init(void);
 
+void uart_set_off(bool off);
 void uart_putbyte(u8 c);
 u8 uart_getbyte(void);
 
