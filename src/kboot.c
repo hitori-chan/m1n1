@@ -634,6 +634,12 @@ static int dt_set_cpus(void)
 
         printf("FDT: CPU %d MPIDR=0x%lx release-addr=0x%lx\n", cpu, mpidr, release_addr);
 
+        /* For the OS's CPU hotplug, where a core can come back through here */
+        u64 impl_reg = smp_get_impl_reg(cpu);
+        if (impl_reg && (fdt_setprop_u64(dt, node, "apple,impl-reg", impl_reg) ||
+                         fdt_setprop_u64(dt, node, "apple,cpu-start", smp_get_start_base(cpu))))
+            bail_cleanup("FDT: couldn't set the CPU's restart properties\n");
+
     next_cpu:
         cpu++;
     next_node:
