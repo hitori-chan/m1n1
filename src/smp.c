@@ -557,6 +557,32 @@ uint64_t smp_get_mpidr(int cpu)
     return spin_table[cpu].mpidr;
 }
 
+/*
+ * What an OS needs to take a secondary down and bring it back as
+ * smp_stop_cpu() and smp_start_cpu() do: the core's implementation register
+ * (its state at + 0x100) and its die's start registers. A core that comes
+ * back enters at RVBAR, so passes through smp_secondary_entry() to the
+ * release address it was given. 0 where that has not run: only the M3 Max
+ * has (t6034).
+ */
+u64 smp_get_impl_reg(int cpu)
+{
+    if (cpu >= MAX_CPUS || !cpu_info[cpu].valid || !cpu_features->apple_sysregs_unlocked)
+        return 0;
+    if (chip_id != T6031 && chip_id != T6034)
+        return 0;
+
+    return cpu_info[cpu].impl_reg;
+}
+
+u64 smp_get_start_base(int cpu)
+{
+    if (!smp_get_impl_reg(cpu))
+        return 0;
+
+    return cpu_start_base + cpu_info[cpu].die * PMGR_DIE_OFFSET;
+}
+
 u64 smp_get_release_addr(int cpu)
 {
     struct spin_table *target = &spin_table[cpu];
