@@ -228,6 +228,13 @@ void _cpu_reset_c(void *stack)
     init_cpu();
     printf("  Running in EL%lu\n\n", mrs(CurrentEL) >> 2);
 
+    /*
+     * Ahead of exception_initialize(), which unmasks the boot CPU's interrupts: the OS expects
+     * them masked, and after a power-down nothing here could answer one.
+     */
+    if (is_boot_cpu() && !in_el3())
+        smp_boot_cpu_resume();
+
     exception_initialize();
 
     if (in_el3()) {

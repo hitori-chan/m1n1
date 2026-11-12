@@ -604,6 +604,29 @@ u32 smp_get_start_bit(int cpu)
     return cpu_info[cpu].start_bit;
 }
 
+/*
+ * The boot CPU's way back from a power-down the OS asked for (a suspend to RAM). It comes in
+ * at RVBAR like any core; where the OS left an address in the boot CPU's release slot, it goes
+ * there with the MMU off, as a secondary goes to the OS at its first start, instead of
+ * starting m1n1 again on its old state. The slot is cleared first: a reset the OS did not
+ * ask for starts m1n1.
+ */
+void smp_boot_cpu_resume(void)
+{
+    if (boot_cpu_idx < 0)
+        return;
+
+    struct spin_table *me = &spin_table[boot_cpu_idx];
+    u64 target = me->target;
+
+    if (!target)
+        return;
+
+    me->target = 0;
+    sysop("dsb sy");
+    ((void (*)(u64, u64, u64, u64))target)(me->args[0], me->args[1], me->args[2], me->args[3]);
+}
+
 u64 smp_get_release_addr(int cpu)
 {
     struct spin_table *target = &spin_table[cpu];
