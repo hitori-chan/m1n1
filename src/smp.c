@@ -611,6 +611,24 @@ u32 smp_get_start_bit(int cpu)
  * starting m1n1 again on its old state. The slot is cleared first: a reset the OS did not
  * ask for starts m1n1.
  */
+/*
+ * [tr] s2ram marker: a core entering at the reset vector while the boot CPU's slot holds the OS's
+ * resume address (a wake from a suspend to RAM) clears macOS's deadline word and re-arms WD1:
+ * 100 s on the boot CPU, 170 s on any other. The time of the reset that follows says who woke.
+ */
+void smp_s2r_mark(void)
+{
+    u64 wdt = 0x2a02d4000;
+
+    if (boot_cpu_idx < 0 || !spin_table[boot_cpu_idx].target)
+        return;
+    write32(0x2a02c0008, 0);
+    write32(wdt + 0x1c, 0);
+    write32(wdt + 0x10, 0);
+    write32(wdt + 0x14, 24000000u * (is_boot_cpu() ? 100u : 170u));
+    write32(wdt + 0x1c, 4);
+}
+
 void smp_boot_cpu_resume(void)
 {
     if (boot_cpu_idx < 0)
