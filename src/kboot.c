@@ -610,8 +610,12 @@ static int dt_set_cpus(void)
 
         u64 dt_mpidr = fdt64_ld(prop);
 
-        if (dt_mpidr == (mrs(MPIDR_EL1) & 0xFFFFFF))
+        if (dt_mpidr == (mrs(MPIDR_EL1) & 0xFFFFFF)) {
+            /* The boot CPU's slot: where it goes when it returns from a power-down */
+            if (fdt_setprop_inplace_u64(dt, node, "cpu-release-addr", smp_get_release_addr(cpu)))
+                bail_cleanup("FDT: couldn't set the boot CPU's cpu-release-addr property\n");
             goto next_cpu;
+        }
 
         if (!smp_is_alive(cpu)) {
             printf("FDT: CPU %d is not alive, disabling...\n", cpu);
