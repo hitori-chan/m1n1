@@ -235,8 +235,10 @@ void _cpu_reset_c(void *stack)
         return;
     }
 
-    if (!is_boot_cpu())
+    if (!is_boot_cpu()) {
         smp_secondary_entry();
-    else
+    } else {
+        smp_boot_cpu_resume();
         m1n1_main();
+    }
 }
