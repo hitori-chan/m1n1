@@ -155,6 +155,21 @@ int isp_init(void)
             }
             break;
         case ISP_VER_T603X:
+            /*
+             * heap_top is the kext's firmware buffer size for platforms
+             * 0x15C/0x15D (ISP_GetPlatformFirmwareBufferSize), 0x1000000 on
+             * 14.7/14.8.3 and 27.2; the heap is what __TEXT and __DATA leave.
+             */
+            switch (os_firmware.version) {
+                case V14_7:
+                case V27_2:
+                    heap_top = 0x1000000;
+                    break;
+                default:
+                    printf("isp: unsupported firmware\n");
+                    return -1;
+            }
+            break;
         case ISP_VER_T8122:
             switch (os_firmware.version) {
                 case V14_7:
@@ -171,10 +186,16 @@ int isp_init(void)
     }
 
     const struct adt_segment_ranges *seg;
-    u32 segments_len;
+    u32 segments_len = 0;
 
     seg = adt_getprop(adt, isp_node, "segment-ranges", &segments_len);
-    unsigned int count = segments_len / sizeof(*seg);
+    unsigned int count = seg ? segments_len / sizeof(*seg) : 0;
+
+    /* __TEXT and __DATA, below the kext's buffer size: else no ISP, not a crash */
+    if (count < 2 || seg[count - 1].iova + seg[count - 1].size >= heap_top) {
+        printf("isp: unexpected segment-ranges (%u bytes)\n", segments_len);
+        return -1;
+    }
 
     heap_iova = seg[count - 1].iova + seg[count - 1].size;
     heap_size = heap_top - heap_iova;
