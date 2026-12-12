@@ -2873,8 +2873,12 @@ static int dt_set_isp_fwdata(void)
         case V13_6_1:
             compat = &fw_versions[V13_5];
             break;
-        /* 27.2's ISP firmware takes 14.7's commands and boot arguments (t603x) */
+        /*
+         * 27.2's ISP firmware takes 14.7's commands and boot arguments (t603x); 27.3's
+         * is taken for the same (not verified)
+         */
         case V27_2:
+        case V27_3:
             compat = &fw_versions[V14_7];
             break;
         default:

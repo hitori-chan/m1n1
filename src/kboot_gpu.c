@@ -687,9 +687,9 @@ static void dt_set_gpu_g15(void *dt)
 
     /*
      * The GPU firmware's ABI follows the stub's macOS: the DT's default is the 14.x
-     * stubs' (14.7), and a 27.2 stub's firmware takes its own path in the driver.
+     * stubs' (14.7), and a 27.2 or 27.3 stub's firmware takes its own path in the driver.
      */
-    if (os_firmware.version == V27_2) {
+    if (os_firmware.version == V27_2 || os_firmware.version == V27_3) {
         gpu = fdt_path_offset(dt, "gpu");
         if (gpu < 0 || firmware_set_fdt(dt, gpu, "apple,firmware-version", &os_firmware) ||
             firmware_set_fdt(dt, gpu, "apple,firmware-compat", &os_firmware))

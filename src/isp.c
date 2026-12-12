@@ -158,11 +158,13 @@ int isp_init(void)
             /*
              * heap_top is the kext's firmware buffer size for platforms
              * 0x15C/0x15D (ISP_GetPlatformFirmwareBufferSize), 0x1000000 on
-             * 14.7/14.8.3 and 27.2; the heap is what __TEXT and __DATA leave.
+             * 14.7/14.8.3, 27.2 and 27.3 (26C60: fffffe00096ecb9c); the heap
+             * is what __TEXT and __DATA leave.
              */
             switch (os_firmware.version) {
                 case V14_7:
                 case V27_2:
+                case V27_3:
                     heap_top = 0x1000000;
                     break;
                 default:
