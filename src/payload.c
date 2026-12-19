@@ -315,7 +315,8 @@ int payload_run(void)
 
     if (kernel && fdt) {
         cpufreq_init();
-        smp_start_secondaries();
+        /* [tr] s2r: the secondaries left as iBoot left them, never started */
+        printf("[tr] secondaries not started\n");
         mitigations_perform();
         if (enable_tso) {
 
