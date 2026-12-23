@@ -37,5 +37,13 @@ void init_t6031_sawtooth(__always_unused int rev)
     reg_set(SYS_IMP_APL_EHID9, EHID9_DEV_2_THROTTLE_ENABLE);
     reg_set(SYS_IMP_APL_EHID18, EHID18_BLZ_UNK34);
 
+    /*
+     * iBoot sets these three at a cold boot. After a suspend to RAM nothing else does: the cluster's
+     * power-up program leaves the cores' own registers alone (macOS's SPTM: at every core start).
+     */
+    reg_set(SYS_IMP_APL_EHID7, BIT(6));
+    reg_clr(SYS_IMP_APL_EHID9, BIT(52));
+    reg_set(SYS_IMP_APL_EHID10, BIT(47));
+
     reg_mask(SYS_IMP_APL_HID5, HID5_BLZ_UNK_19_18_MASK, HID5_BLZ_UNK19);
 }
