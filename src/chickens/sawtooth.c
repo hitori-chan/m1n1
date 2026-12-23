@@ -33,9 +33,18 @@ void init_t6031_sawtooth(__always_unused int rev)
 {
     init_common_sawtooth();
 
-    reg_mask(SYS_IMP_APL_EHID9, EHID9_DEV_2_THROTTLE_LIMIT_MASK, EHID9_DEV_2_THROTTLE_LIMIT(62));
+    reg_mask(SYS_IMP_APL_EHID9, EHID9_DEV_2_THROTTLE_LIMIT_MASK, EHID9_DEV_2_THROTTLE_LIMIT(28));
     reg_set(SYS_IMP_APL_EHID9, EHID9_DEV_2_THROTTLE_ENABLE);
     reg_set(SYS_IMP_APL_EHID18, EHID18_BLZ_UNK34);
+
+    /*
+     * As macOS at every core start. EHID7 bit 6 turns off a load's three-cycle path into the next
+     * load's address (four with it): CoreMark is 7 % slower for it, and macOS sets it on every M3's
+     * E cores all the same, so the path is taken to be faulty.
+     */
+    reg_set(SYS_IMP_APL_EHID7, BIT(6));
+    reg_clr(SYS_IMP_APL_EHID9, BIT(52));
+    reg_set(SYS_IMP_APL_EHID10, BIT(47));
 
     reg_mask(SYS_IMP_APL_HID5, HID5_BLZ_UNK_19_18_MASK, HID5_BLZ_UNK19);
 }
