@@ -1441,18 +1441,19 @@ static const struct adt_tunable_info ans_tunables_t6031[] = {
     {"ccu-security-interrupt-tunables", "apple,tunable-ccu-security-irq", 0x0, 0x4000, false},
 };
 
-static int dt_append_ans_tunable(int adt_node, int fdt_node,
-                                 const struct adt_tunable_info *tunable_info)
+/* [offset, mask, value] cells of a tunable whose entries are all 32 bits wide, the value masked as macOS does */
+static int dt_append_tunable(int adt_node, int fdt_node,
+                             const struct adt_tunable_info *tunable_info)
 {
     u32 len;
     const struct acio_tunable *tunables = adt_getprop(adt, adt_node, tunable_info->adt_name, &len);
 
     if (!tunables) {
-        printf("ADT: ANS tunable %s not found\n", tunable_info->adt_name);
+        printf("ADT: tunable %s not found\n", tunable_info->adt_name);
         return 0;
     }
     if (len % sizeof(*tunables)) {
-        printf("ADT: ANS tunable %s with invalid length %d\n", tunable_info->adt_name, len);
+        printf("ADT: tunable %s with invalid length %d\n", tunable_info->adt_name, len);
         return -1;
     }
 
@@ -1463,7 +1464,7 @@ static int dt_append_ans_tunable(int adt_node, int fdt_node,
         if (!t->size)
             continue;
         if (t->size != 4 || t->offset % 4 || t->offset + 4 > tunable_info->reg_size) {
-            printf("ADT: ANS tunable %s has an invalid entry (offset 0x%x, size %d)\n",
+            printf("ADT: tunable %s has an invalid entry (offset 0x%x, size %d)\n",
                    tunable_info->adt_name, t->offset, t->size);
             return -1;
         }
@@ -1471,7 +1472,7 @@ static int dt_append_ans_tunable(int adt_node, int fdt_node,
         if (fdt_appendprop_u32(dt, fdt_node, tunable_info->fdt_name,
                                t->offset + tunable_info->reg_offset) < 0 ||
             fdt_appendprop_u32(dt, fdt_node, tunable_info->fdt_name, t->mask) < 0 ||
-            fdt_appendprop_u32(dt, fdt_node, tunable_info->fdt_name, t->value) < 0)
+            fdt_appendprop_u32(dt, fdt_node, tunable_info->fdt_name, t->value & t->mask) < 0)
             return -1;
     }
 
@@ -1487,10 +1488,74 @@ static int dt_set_ans_tunables(void)
         return 0;
 
     for (size_t i = 0; i < ARRAY_SIZE(ans_tunables_t6031); i++) {
-        if (dt_append_ans_tunable(adt_node, fdt_node, &ans_tunables_t6031[i])) {
+        if (dt_append_tunable(adt_node, fdt_node, &ans_tunables_t6031[i])) {
             printf("FDT: ANS tunable %s not set\n", ans_tunables_t6031[i].fdt_name);
             fdt_delprop(dt, fdt_node, ans_tunables_t6031[i].fdt_name);
         }
+    }
+
+    return 0;
+}
+
+/*
+ * apcie0's tunables, for the OS to apply when it finds the controller without
+ * power, after a suspend to RAM. At boot iBoot has applied the first four and
+ * pcie_init() applies the others. A set the ADT lacks is an empty property, so
+ * that the OS can tell it from a set an older m1n1 did not write.
+ */
+static const struct adt_tunable_info apcie_tunables_t6031[] = {
+    {"apcie-ge-axi2af-tunables", "apple,tunable-axi2af-ge", 0x0, 0x8000, false},
+    {"apcie-gp-axi2af-tunables", "apple,tunable-axi2af-gp", 0x0, 0x8000, false},
+    {"apcie-cio3pllcore-tunables", "apple,tunable-cio3pll", 0x0, 0x4000, false},
+    {"apcie-pcieclkgen-tunables", "apple,tunable-clkgen", 0x0, 0x4000, false},
+    {"apcie-common-tunables", "apple,tunable-common", 0x0, 0x4000, false},
+    {"apcie-phy-tunables", "apple,tunable-phy", 0x0, 0xc000, false},
+    {"apcie-phy-ip-pll-tunables", "apple,tunable-phy-pll", 0x0, 0x28000, false},
+    {"apcie-phy-ip-auspma-tunables", "apple,tunable-phy-auspma", 0x0, 0x28000, false},
+};
+
+/* the port's registers, then the root port's configuration space (32 KiB a device) */
+static const struct adt_tunable_info apcie_port_tunables_t6031[] = {
+    {"apcie-config-tunables", "apple,tunable-config", 0x0, 0x8000, false},
+    {"pcie-rc-tunables", "apple,tunable-rc", 0x0, 0x8000, false},
+    {"pcie-rc-gen3-shadow-tunables", "apple,tunable-rc-gen3", 0x0, 0x8000, false},
+    {"pcie-rc-gen4-shadow-tunables", "apple,tunable-rc-gen4", 0x0, 0x8000, false},
+};
+
+static void dt_set_apcie_node_tunables(int adt_node, int fdt_node,
+                                       const struct adt_tunable_info *tunables, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        if (!fdt_setprop_empty(dt, fdt_node, tunables[i].fdt_name) &&
+            !dt_append_tunable(adt_node, fdt_node, &tunables[i]))
+            continue;
+        printf("FDT: PCIe tunable %s not set\n", tunables[i].fdt_name);
+        fdt_delprop(dt, fdt_node, tunables[i].fdt_name);
+    }
+}
+
+static int dt_set_apcie_tunables(void)
+{
+    int adt_node = adt_path_offset(adt, "/arm-io/apcie0");
+    int fdt_node = fdt_node_offset_by_compatible(dt, -1, "apple,t6031-pcie");
+
+    if (adt_node < 0 || fdt_node < 0 || !adt_is_compatible(adt, adt_node, "apcie,t6031"))
+        return 0;
+
+    dt_set_apcie_node_tunables(adt_node, fdt_node, apcie_tunables_t6031,
+                               ARRAY_SIZE(apcie_tunables_t6031));
+
+    for (int port = 0; port < 4; port++) {
+        char name[32];
+
+        snprintf(name, sizeof(name), "/arm-io/apcie0/pci-bridge%d", port);
+        int bridge = adt_path_offset(adt, name);
+        snprintf(name, sizeof(name), "pci@%d,0", port);
+        int fdt_port = fdt_subnode_offset(dt, fdt_node, name);
+
+        if (bridge >= 0 && fdt_port >= 0)
+            dt_set_apcie_node_tunables(bridge, fdt_port, apcie_port_tunables_t6031,
+                                       ARRAY_SIZE(apcie_port_tunables_t6031));
     }
 
     return 0;
@@ -3427,6 +3492,8 @@ int kboot_prepare_dt(void *fdt)
     if (dt_set_pcie_tunables())
         return -1;
     if (dt_set_ans_tunables())
+        return -1;
+    if (dt_set_apcie_tunables())
         return -1;
     if (dt_set_display())
         return -1;
