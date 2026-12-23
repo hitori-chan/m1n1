@@ -27,8 +27,12 @@ void wdt_disable(void)
     }
 
     printf("Primary WDT register @ 0x%lx\n", wdt_base);
+    /* [tr] armed for 170 s, not disabled: a hang before the OS's own driver takes it over is a reset */
     write32(wdt_base + WDT_CTL, 0);
-    printf("Primary WDT disabled\n");
+    write32(wdt_base + WDT_COUNT, 0);
+    write32(wdt_base + WDT_ALARM, 170 * 24000000u);
+    write32(wdt_base + WDT_CTL, 4);
+    printf("[tr] Primary WDT: 170 s\n");
 
     // disable secondary watchdog if wdt-version is 2 or 3
     u32 wdt_version;
