@@ -5,6 +5,9 @@
 #include "aic.h"
 #include "aic_regs.h"
 #include "cpu_regs.h"
+#include "exception.h"
+#include "gxf.h"
+#include "iodev.h"
 #include "memory.h"
 #include "pmgr.h"
 #include "soc.h"
@@ -629,6 +632,98 @@ void smp_boot_cpu_resume(void)
     me->target = 0;
     sysop("dsb sy");
     ((void (*)(u64, u64, u64, u64))target)(me->args[0], me->args[1], me->args[2], me->args[3]);
+}
+
+/*
+ * [tr] An exception on a secondary while the OS runs: a core on its way back from a power-down,
+ * between the vectors set here and the OS's own. The first one's registers go where the OS finds
+ * them, through the core's slot (the word after the release address's arguments): the consoles are
+ * off, and a reboot says nothing. A pending SError is taken once: its error is cleared and the core
+ * goes on. The 16th, or anything synchronous, leaves the core here.
+ */
+#define SMP_EXC_MAGIC   0x6d316e3165786331 /* "m1n1exc1" */
+#define SMP_EXC_SERRORS 16
+
+struct smp_exc {
+    u64 magic;
+    u64 count;
+    u64 kind; /* 1 synchronous, 2 SError; bit 8: the core stays here */
+    u64 esr;
+    u64 elr; /* less m1n1's base */
+    u64 far;
+    u64 spsr;
+    u64 lr; /* less m1n1's base */
+    u64 l2c_sts;
+    u64 l2c_adr;
+    u64 l2c_inf;
+    u64 lsu_sts;
+    u64 fed_sts;
+    u64 mmu_sts;
+    u64 cnt;
+    u64 mpidr;
+};
+
+static struct smp_exc smp_exc[MAX_CPUS] SMP_SHARED ALIGNED(64);
+
+bool smp_os_exception(u64 *regs, bool serror, int el12)
+{
+    u64 mpidr = mrs(MPIDR_EL1) & 0xFFFFFF, l2c_sts;
+    struct smp_exc *e;
+    int i;
+
+    if (!iodev_console_is_off() || is_boot_cpu() || !cpu_features->apple_sysregs_unlocked ||
+        !in_el2() || in_gl12())
+        return false;
+    for (i = 0; i < MAX_CPUS; i++)
+        if (smp_reset_stacks[i].mpidr == mpidr)
+            break;
+    if (i == MAX_CPUS)
+        return false;
+
+    e = &smp_exc[i];
+    l2c_sts = mrs(SYS_IMP_APL_L2C_ERR_STS);
+    if (e->magic != SMP_EXC_MAGIC) {
+        e->count = 0;
+        e->kind = serror ? 2 : 1;
+        e->esr = el12 ? mrs(ESR_EL12) : mrs(ESR_EL2);
+        e->elr = (el12 ? mrs(ELR_EL12) : mrs(ELR_EL2)) - (u64)_base;
+        e->far = el12 ? mrs(FAR_EL12) : mrs(FAR_EL2);
+        e->spsr = el12 ? mrs(SPSR_EL12) : mrs(SPSR_EL2);
+        e->lr = regs[30] - (u64)_base;
+        e->l2c_sts = l2c_sts;
+        e->l2c_adr = mrs(SYS_IMP_APL_L2C_ERR_ADR);
+        e->l2c_inf = mrs(SYS_IMP_APL_L2C_ERR_INF);
+        if (is_ecore()) {
+            e->lsu_sts = mrs(SYS_IMP_APL_E_LSU_ERR_STS);
+            e->fed_sts = mrs(SYS_IMP_APL_E_FED_ERR_STS);
+            e->mmu_sts = mrs(SYS_IMP_APL_E_MMU_ERR_STS);
+        } else {
+            e->lsu_sts = mrs(SYS_IMP_APL_LSU_ERR_STS);
+            e->fed_sts = mrs(SYS_IMP_APL_FED_ERR_STS);
+            e->mmu_sts = mrs(SYS_IMP_APL_MMU_ERR_STS);
+        }
+        e->cnt = mrs(CNTPCT_EL0);
+        e->mpidr = mpidr;
+        e->magic = SMP_EXC_MAGIC;
+    }
+    e->count++;
+    if (!serror || e->count >= SMP_EXC_SERRORS)
+        e->kind |= BIT(8);
+    dc_cvac_range(e, sizeof(*e));
+    sysop("dsb sy");
+    spin_table[i].retval = (u64)e;
+    dc_cvac_range(&spin_table[i], sizeof(spin_table[i]));
+
+    msr(SYS_IMP_APL_L2C_ERR_STS, l2c_sts); // write 1 to clear, as print_regs() does
+    sysop("dsb sy");
+    sysop("isb");
+
+    if (!(e->kind & BIT(8)))
+        return true;
+
+    msr(DAIF, 7 << 6);
+    while (1)
+        sysop("wfe");
 }
 
 u64 smp_get_release_addr(int cpu)

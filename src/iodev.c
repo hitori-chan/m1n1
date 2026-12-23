@@ -177,6 +177,11 @@ void iodev_console_set_off(bool off)
     uart_set_off(off);
 }
 
+bool iodev_console_is_off(void)
+{
+    return console_off;
+}
+
 void iodev_console_write(const void *buf, size_t length)
 {
     bool do_lock;
