@@ -29,6 +29,7 @@ u64 smp_wait(int cpu);
 bool smp_is_alive(int cpu);
 uint64_t smp_get_mpidr(int cpu);
 u64 smp_get_release_addr(int cpu);
+bool smp_os_exception(u64 *regs, bool serror, int el12);
 void smp_boot_cpu_resume(void);
 void smp_s2r_mark(void);
 u64 smp_get_impl_reg(int cpu);

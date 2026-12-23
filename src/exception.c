@@ -7,6 +7,7 @@
 #include "gxf.h"
 #include "iodev.h"
 #include "memory.h"
+#include "smp.h"
 #include "uart.h"
 #include "utils.h"
 
@@ -330,6 +331,9 @@ void exc_sync(u64 *regs)
     sysop("isb");
     sysop("dsb sy");
 
+    if ((exc_guard & GUARD_TYPE_MASK) == GUARD_OFF)
+        smp_os_exception(regs, false, el12);
+
     if (!(exc_guard & GUARD_SILENT))
         print_regs(regs, el12);
 
@@ -467,6 +471,9 @@ void exc_serr(u64 *regs)
 
     sysop("dsb sy");
     sysop("isb");
+
+    if ((exc_guard & GUARD_TYPE_MASK) == GUARD_OFF && smp_os_exception(regs, true, 0))
+        return;
 
     if (!(exc_guard & GUARD_SILENT))
         print_regs(regs, 0);
