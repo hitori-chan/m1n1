@@ -23,8 +23,6 @@
 #define CPU_REG_CLUSTER GENMASK(10, 8)
 #define CPU_REG_DIE     GENMASK(14, 11)
 
-#define SMP_SHARED __attribute__((section(".data.smp_shared")))
-
 #define RVBAR_LOCK BIT(0)
 #define RVBAR_ADDR GENMASK(47, 12)
 
@@ -602,6 +600,12 @@ u64 smp_get_start_base(int cpu)
 u32 smp_get_start_bit(int cpu)
 {
     return cpu_info[cpu].start_bit;
+}
+
+/* The OS powered the SoC down and left the address to come back to */
+bool smp_boot_cpu_resumes(void)
+{
+    return boot_cpu_idx >= 0 && spin_table[boot_cpu_idx].target;
 }
 
 /*
