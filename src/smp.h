@@ -7,6 +7,9 @@
 #include "types.h"
 #include "utils.h"
 
+/* Read and written with the MMU on and off: mapped uncached */
+#define SMP_SHARED __attribute__((section(".data.smp_shared")))
+
 extern u8 secondary_stacks[MAX_CPUS][SECONDARY_STACK_SIZE];
 extern u8 secondary_stacks_el3[MAX_EL3_CPUS][SECONDARY_STACK_SIZE];
 
@@ -29,6 +32,7 @@ u64 smp_wait(int cpu);
 bool smp_is_alive(int cpu);
 uint64_t smp_get_mpidr(int cpu);
 u64 smp_get_release_addr(int cpu);
+bool smp_boot_cpu_resumes(void);
 void smp_boot_cpu_resume(void);
 u64 smp_get_impl_reg(int cpu);
 u64 smp_get_start_base(int cpu);
