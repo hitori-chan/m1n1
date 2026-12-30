@@ -86,9 +86,11 @@ void init_t6031_everest(__always_unused int rev)
     init_common_everest();
 
     reg_set(SYS_IMP_APL_HID12, BIT(46));
+    reg_set(SYS_IMP_APL_HID16, BIT(18));
+    reg_set(SYS_IMP_APL_HID18, BIT(59));
     reg_set(SYS_IMP_APL_HID3, HID3_DEV_PCIE_THROTTLE_ENABLE);
     reg_mask(SYS_IMP_APL_HID3, GENMASK(ULONG(62), ULONG(56)), BIT(60) | BIT(59) | BIT(58));
-    reg_clr(SYS_IMP_APL_HID3, BIT(4));
+    reg_clr(SYS_IMP_APL_HID3, BIT(2));
     reg_mask(SYS_IMP_APL_HID13,
              HID13_POST_OFF_CYCLES_MASK | HID13_POST_ON_CYCLES_MASK | HID13_PRE_CYCLES_MASK |
                  HID13_GROUP0_FF1_DELAY_MASK | HID13_GROUP0_FF2_DELAY_MASK |
@@ -100,7 +102,11 @@ void init_t6031_everest(__always_unused int rev)
                  HID13_GROUP0_FF4_DELAY(4) | HID13_GROUP0_FF5_DELAY(4) | HID13_GROUP0_FF6_DELAY(4) |
                  HID13_GROUP0_FF7_DELAY(4) | HID13_RESET_CYCLES(0));
 
-    msr(SYS_IMP_APL_HID26, HID26_GROUP1_OFFSET(0xF88F65588LL) | HID26_GROUP2_OFFSET(0x3F28));
+    msr(SYS_IMP_APL_HID26,
+        HID26_GROUP1_OFFSET(0x16 | (0x2 << 8) | (0x2 << 12) | (0x2 << 16) | (0x2 << 20) |
+                            (0x2 << 24) | (0x2 << 28) | (0x2uL << 32)) |
+            HID26_GROUP2_OFFSET(0x23 | (0x1 << 8) | (0x1 << 12) | (0x1 << 16) | (0x1 << 20) |
+                                (0x1 << 24)));
     /* This is new to M3 and i have no idea what it is yet */
     reg_set(s3_0_c15_c2_3, BIT(3));
 }
